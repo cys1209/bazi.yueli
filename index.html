@@ -441,20 +441,43 @@ function pillarInfo(stemIdx, branchIdx){
     stemElement:STEM_ELEM[stemIdx], branchElement:STEM_ELEM[BENQI[branchIdx]]};
 }
 function yearPillar(y){ return pillarInfo(mod(y - 4, 10), mod(y - 4, 12)); }
-/* 某日所屬的八字年（立春當天起算新年） */
-function baziYearOf(y, m, d){
-  return dayNum(y, m, d) >= lichunOf(y).day ? y : y - 1;
+/* 萬年曆邏輯：年柱、月柱以節氣交節的確切時刻為界，不是以交節那天整天算。
+   有出生時間時用時刻比（例如 2000/5/5 00:35 在立夏 12:47 之前，仍是庚辰月），
+   沒填時間時維持用日期比。 */
+function birthMsTW(y, m, d, hh, mm){ return Date.UTC(y, m - 1, d, hh - 8, mm); } /* 台灣時間→UTC 毫秒 */
+/* 某時刻所屬的八字年（立春那一刻起算新年） */
+function baziYearAtMs(ms){
+  var tw = twParts(ms);
+  return ms >= lichunOf(tw.y).ms ? tw.y : tw.y - 1;
 }
-function yearPillarOfDate(y, m, d){ return yearPillar(baziYearOf(y, m, d)); }
-/* 月柱：該日之前最近一個「節」決定月支，月干依五虎遁（用該節當下有效的年干） */
-function monthPillarOfDate(y, m, d){
-  var target = dayNum(y, m, d), best = null;
-  [y - 1, y].forEach(function(yy){
-    termsOfYear(yy).forEach(function(t){
-      if(t.jieBranch !== null && t.day <= target && (!best || t.day > best.day)) best = t;
+/* 某日所屬的八字年（立春當天起算新年）；有時刻時用確切交節時刻比 */
+function baziYearOf(y, m, d, hh, mm){
+  if(hh == null) return dayNum(y, m, d) >= lichunOf(y).day ? y : y - 1;
+  return baziYearAtMs(birthMsTW(y, m, d, hh, mm));
+}
+function yearPillarOfDate(y, m, d, hh, mm){ return yearPillar(baziYearOf(y, m, d, hh, mm)); }
+/* 月柱：該時刻之前最近一個「節」決定月支，月干依五虎遁（用該節當下有效的年干）；
+   沒填時間時用日期比（交節當天整天算新月）。 */
+function monthPillarOfDate(y, m, d, hh, mm){
+  var best = null;
+  if(hh == null){
+    var target = dayNum(y, m, d);
+    [y - 1, y].forEach(function(yy){
+      termsOfYear(yy).forEach(function(t){
+        if(t.jieBranch !== null && t.day <= target && (!best || t.day > best.day)) best = t;
+      });
     });
-  });
-  var yearStem = mod(baziYearOf(best.tw.y, best.tw.m, best.tw.d) - 4, 10);
+  } else {
+    var ms = birthMsTW(y, m, d, hh, mm);
+    [y - 1, y].forEach(function(yy){
+      termsOfYear(yy).forEach(function(t){
+        if(t.jieBranch !== null && t.ms <= ms && (!best || t.ms > best.ms)) best = t;
+      });
+    });
+  }
+  var yearStem = hh == null
+    ? mod(baziYearOf(best.tw.y, best.tw.m, best.tw.d) - 4, 10)
+    : mod(baziYearAtMs(best.ms) - 4, 10);
   var yinStem = [2,4,6,8,0][yearStem % 5]; /* 甲己→丙 乙庚→戊 丙辛→庚 丁壬→壬 戊癸→甲 */
   var stemIdx = mod(yinStem + mod(best.jieBranch - 2, 12), 10);
   var info = pillarInfo(stemIdx, best.jieBranch);
@@ -576,8 +599,11 @@ function computeDayun(birth, yearStemIdx, monthInfo){
           startYear:startYear, steps:steps};
 }
 function computeProfile(birth){
-  var yp = yearPillarOfDate(birth.y, birth.m, birth.d);
-  var mp = monthPillarOfDate(birth.y, birth.m, birth.d);
+  var bhh = null, bmm = null;
+  if(birth.time){ bhh = parseInt(birth.time.slice(0,2),10); bmm = parseInt(birth.time.slice(3,5),10); }
+  /* 年柱、月柱用萬年曆邏輯：有出生時間時以交節確切時刻為界 */
+  var yp = yearPillarOfDate(birth.y, birth.m, birth.d, bhh, bmm);
+  var mp = monthPillarOfDate(birth.y, birth.m, birth.d, bhh, bmm);
   /* 子時（23:00～01:00）日柱一律以出生當日（日曆上的出生日）計：
      23:00～24:00（晚子時）算當天，00:00～01:00（早子時）也算當天。
      時柱（五鼠遁）分兩種：00:00～01:00 按當日日干起；
