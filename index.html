@@ -578,7 +578,20 @@ function computeDayun(birth, yearStemIdx, monthInfo){
 function computeProfile(birth){
   var yp = yearPillarOfDate(birth.y, birth.m, birth.d);
   var mp = monthPillarOfDate(birth.y, birth.m, birth.d);
-  var dp = dayPillarOfDate(birth.y, birth.m, birth.d);
+  /* 早晚子：以 00:00 切日柱。23:00～24:00（晚子）仍用當日日柱；
+     00:00～01:00（早子）用次日日柱，時干（五鼠遁）也跟著次日的日干起。
+     年柱、月柱按節氣換柱、不隨午夜切換，所以維持出生當日。 */
+  var earlyZi = false;
+  var dy = birth.y, dm = birth.m, dd = birth.d;
+  if(birth.time){
+    var hh0 = parseInt(birth.time.slice(0,2),10);
+    if(hh0 === 0){
+      earlyZi = true;
+      var nd = new Date(Date.UTC(birth.y, birth.m - 1, birth.d + 1));
+      dy = nd.getUTCFullYear(); dm = nd.getUTCMonth() + 1; dd = nd.getUTCDate();
+    }
+  }
+  var dp = dayPillarOfDate(dy, dm, dd);
   DAY_MASTER_IDX = dp.stemIdx;
   var hourPillar;
   if(birth.time){
@@ -595,7 +608,7 @@ function computeProfile(birth){
     {label:"日柱", stemIdx:dp.stemIdx, branchIdx:dp.branchIdx},
     hourPillar
   ];
-  return {pillars:pillars, dayMasterIdx:dp.stemIdx, birth:birth,
+  return {pillars:pillars, dayMasterIdx:dp.stemIdx, birth:birth, earlyZi:earlyZi,
           dayun: birth.gender ? computeDayun(birth, yp.stemIdx, mp) : null};
 }
 function pillarGz(p){ return p.stemIdx == null ? "未填寫" : STEMS[p.stemIdx] + BRANCHES[p.branchIdx]; }
@@ -695,6 +708,7 @@ function renderNatal(){
     "目前命盤：" + b.y + "/" + b.m + "/" + b.d +
     (b.time ? " " + b.time : "（未填時間）") +
     (b.gender ? " · " + (b.gender === "female" ? "女" : "男") : "") +
+    (profile.earlyZi ? "（00:00～01:00 為早子時，日柱以次日計）" : "") +
     "。想變更按「修改出生資料」，改完再按「確認」就會重算。";
 }
 
