@@ -578,18 +578,24 @@ function computeDayun(birth, yearStemIdx, monthInfo){
 function computeProfile(birth){
   var yp = yearPillarOfDate(birth.y, birth.m, birth.d);
   var mp = monthPillarOfDate(birth.y, birth.m, birth.d);
-  /* 子時（23:00～01:00）一律以出生當日（日曆上的出生日）計日柱：
-     23:00～24:00（晚子時）算當天，00:00～01:00（早子時）也算當天，
-     時干（五鼠遁）跟著當日的日干起。先前寫成 00:00～01:00 用次日
-     是錯的：那是把「次日」算成出生日再加一天，論八字 app 排
-     2026/12/15 00:25 是癸亥／壬子（當日），不是甲子／甲子。 */
+  /* 子時（23:00～01:00）日柱一律以出生當日（日曆上的出生日）計：
+     23:00～24:00（晚子時）算當天，00:00～01:00（早子時）也算當天。
+     時柱（五鼠遁）分兩種：00:00～01:00 按當日日干起；
+     23:00～24:00 按次日日干起（早晚子分柱，與論八字 app 一致：
+     2020/11/15 23:25 日壬戌、時壬子）。先前 00:00～01:00 用
+     次日日柱（出生日再加一天）是錯的，已拿掉。 */
   var dp = dayPillarOfDate(birth.y, birth.m, birth.d);
   DAY_MASTER_IDX = dp.stemIdx;
   var hourPillar;
   if(birth.time){
     var hh = parseInt(birth.time.slice(0,2),10);
     var branchIdx = Math.floor(((hh + 1) % 24) / 2);
-    var ziStem = [0,2,4,6,8][dp.stemIdx % 5]; /* 五鼠遁 */
+    var stemForHour = dp.stemIdx;
+    if(hh === 23){
+      var nd = new Date(Date.UTC(birth.y, birth.m - 1, birth.d + 1));
+      stemForHour = dayPillarOfDate(nd.getUTCFullYear(), nd.getUTCMonth() + 1, nd.getUTCDate()).stemIdx;
+    }
+    var ziStem = [0,2,4,6,8][stemForHour % 5]; /* 五鼠遁 */
     hourPillar = {label:"時柱", stemIdx:mod(ziStem + branchIdx, 10), branchIdx:branchIdx};
   } else {
     hourPillar = {label:"時柱", stemIdx:null, branchIdx:null};
